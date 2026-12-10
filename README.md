@@ -180,8 +180,10 @@ adaptive icon in `mipmap-anydpi-v26`) and the iOS assets.
 
 ## Download
 
-Prebuilt Linux bundles (AppImage, deb, rpm, pacman) are available on the
-[releases page](https://github.com/DegnerAlex/3DViewer/releases).
+Prebuilt bundles are available on the
+[releases page](https://github.com/DegnerAlex/3DViewer/releases): Linux
+packages (AppImage, deb, rpm, pacman) plus the signed universal Android
+APK and AAB.
 
 ## Libraries
 
