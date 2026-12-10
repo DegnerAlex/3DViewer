@@ -5,9 +5,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import java.io.File
 
@@ -30,6 +33,23 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+
+    // Keep the app content clear of the system bars. The WebView does not
+    // expose env(safe-area-inset-*), so edge-to-edge insets have to be
+    // applied natively — otherwise the panel is hidden under the Android
+    // navigation bar. The keyboard (ime) shifts the content up as well.
+    ViewCompat.setOnApplyWindowInsetsListener(
+      findViewById<View>(android.R.id.content),
+    ) { view, insets ->
+      val bars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or
+          WindowInsetsCompat.Type.displayCutout() or
+          WindowInsetsCompat.Type.ime(),
+      )
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+
     // Cold start: "Open with" delivers the model here.
     handleIntent(intent)
   }
