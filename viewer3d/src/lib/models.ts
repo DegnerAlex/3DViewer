@@ -29,6 +29,11 @@ export function pathBasename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
+/** Directory part of a path, keeping the trailing separator ("" without one). */
+export function pathDirname(path: string): string {
+  return path.replace(/[^\\/]+$/, "");
+}
+
 /** Loader hint for a model name (blob files have no usable extension). */
 export function modelKindFromName(name: string): "fbx" | "gltf" {
   return name.toLowerCase().endsWith(".fbx") ? "fbx" : "gltf";

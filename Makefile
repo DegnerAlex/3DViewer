@@ -20,6 +20,10 @@
 
 COMPOSE := docker compose
 VIEWER  := $(COMPOSE) run --rm --no-deps --entrypoint "" viewer3d
+# Pass the host GPU through when a render node exists (see
+# docker-compose.gpu.yaml); otherwise fall back to software rendering.
+GPU_COMPOSE   := $(shell [ -e /dev/dri/renderD128 ] && echo "-f docker-compose.gpu.yaml")
+COMPOSE_FILES := -f docker-compose.yaml $(GPU_COMPOSE)
 
 # Release version from the Tauri config; override with VERSION=x.y.z if needed.
 TAURI_CONF := viewer3d/src-tauri/tauri.conf.json
@@ -34,15 +38,15 @@ help: ## Show this help
 
 .PHONY: dev
 dev: ## Run the app in dev mode (watch frontend + Rust)
-	$(COMPOSE) up
+	$(COMPOSE) $(COMPOSE_FILES) up
 
 .PHONY: frontend
 frontend: ## Build the web bundle (viewer3d/dist)
-	$(COMPOSE) run --rm --no-deps frontend sh -c "npx tsc --noEmit && npx vite build"
+	$(COMPOSE) run --rm --no-deps frontend sh -c "pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vite build"
 
 .PHONY: check
 check: ## Type-check the frontend and cargo check the Rust code
-	$(COMPOSE) run --rm --no-deps frontend sh -c "npx tsc --noEmit"
+	$(COMPOSE) run --rm --no-deps frontend sh -c "pnpm install --frozen-lockfile && pnpm exec tsc --noEmit"
 	$(VIEWER) bash -c "cd /srv/src-tauri && cargo check -j 2"
 
 .PHONY: clean

@@ -23,23 +23,23 @@ ARG USER
 ARG ENVIRONMENT
 ARG DEBUG
 
+# `apt-get update` must run in the same layer as every install: Docker caches
+# package lists per layer, while Ubuntu drops superseded versions from the
+# mirrors, so a stale layer ends up requesting .debs that no longer exist
+# (404 on libc6-dev/libc-dev-bin & friends).
 RUN apt-get update -y --fix-missing && \
-        apt-get install -y apt-utils && \
-        apt-get install -y software-properties-common && \
-        apt-get upgrade -y
+        apt-get install -y apt-utils software-properties-common && \
+        apt-get upgrade -y && \
+        apt-get install -y htop mc gcc g++ make wget curl && \
+        rm -rf /var/lib/apt/lists/*
 
-RUN apt-get install -y htop && \
-        apt-get install -y mc && \
-        apt-get install -y gcc g++ make && \
-        apt-get install -y wget && \
-        apt-get install -y curl
-
-RUN apt-get --purge remove -y nodejs && \
-        apt-get --purge remove -y npm
-
+# Pin pnpm to the major matching the lockfile (lockfileVersion 9): newer
+# releases turn "ignored build scripts" into a hard install error.
 RUN curl -sL https://deb.nodesource.com/setup_22.x | bash - && \
+        apt-get update && \
         apt-get install -y nodejs && \
-        npm install --global --allow-scripts=pnpm pnpm
+        npm install --global pnpm@10 && \
+        rm -rf /var/lib/apt/lists/*
 
 RUN mkdir --parents /srv
 

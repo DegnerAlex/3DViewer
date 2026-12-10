@@ -29,7 +29,9 @@ services:
       - ./viewer3d/:/srv:cached
     ports:
       - "1420:1420"
-    command: sh -c "npm run dev"
+    # `/srv` is the host checkout, so dependencies are not part of the image:
+    # install them (fast no-op when up to date) before the dev server starts.
+    command: sh -c "pnpm install --frozen-lockfile && npm run dev"
     network_mode: host
 
   viewer3d:
@@ -44,23 +46,22 @@ services:
       # webview under XWayland so drag & drop works.
       - GDK_BACKEND=x11
       - DISPLAY=${DISPLAY}
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      # X11 cookie: the socket alone is not enough, the server rejects
+      # unauthenticated clients ("Authorization required").
+      - XAUTHORITY=/tmp/.Xauthority
       # linuxdeploy (AppImage bundler) is itself an AppImage and cannot mount
       # squashfs inside the container without FUSE.
       - APPIMAGE_EXTRACT_AND_RUN=1
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [ gpu ]
+    # No GPU reservation here: `driver: nvidia` requires the NVIDIA container
+    # runtime and fails container creation everywhere else. Add the optional
+    # docker-compose.gpu.yaml override to pass /dev/dri through for hardware
+    # rendering; without it WebKitGTK uses software rendering.
     volumes:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
       - ${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}:${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}:ro
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ${XAUTHORITY:-$HOME/.Xauthority}:/tmp/.Xauthority:ro
       - ./viewer3d:/srv:cached
       - ~/.local/share/:/root/.local/share/
       - /home/sensey/Ergofox/Botrace33/exergames/src/static/models/:/home/sensey/Ergofox/Botrace33/exergames/src/static/models/
