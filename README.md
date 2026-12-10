@@ -119,7 +119,7 @@ This builds two images on first run and starts two services:
 
 ## Download
 
-Prebuilt Linux bundles (AppImage, deb, rpm) are available on the
+Prebuilt Linux bundles (AppImage, deb, rpm, pacman) are available on the
 [releases page](https://github.com/DegnerAlex/3DViewer/releases).
 
 ## Libraries
