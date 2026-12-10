@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { Button, Heading } from "react-bulma-components";
 import {
   FiCamera,
@@ -84,6 +84,144 @@ export default function ControlPanel({
   /** Hidden file input for the browser fallback of the open button. */
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  /** The panel element itself (bottom sheet on mobile). */
+  const sheetRef = useRef<HTMLDivElement>(null);
+  /** Mobile drag handle above the sheet content. */
+  const handleRef = useRef<HTMLDivElement>(null);
+  /** Re-snap hook for effects outside the drag setup (content changes). */
+  const snapRef = useRef<(() => void) | null>(null);
+
+  /**
+   * Mobile bottom-sheet behavior (see `.control-panel` in App.scss).
+   *
+   * Default: at most a third of the screen is visible. Dragging the handle
+   * moves the sheet 1:1 with the finger; releasing snaps by gesture
+   * velocity — swipe up expands up to the full screen (longer content
+   * scrolls), swipe down returns to the initial state.
+   */
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    const handle = handleRef.current;
+    if (!sheet || !handle) return;
+
+    const media = window.matchMedia("(max-width: 768px)");
+    let ty = 0; // current translateY (px); 0 = fully expanded
+    let expanded = false;
+    let dragging = false;
+    let startClientY = 0;
+    let startTy = 0;
+    let lastClientY = 0;
+    let lastTime = 0;
+    let velocity = 0; // px/ms, positive = finger moving down
+
+    const viewport = () => window.visualViewport?.height ?? window.innerHeight;
+
+    const metrics = () => {
+      const height = Math.min(sheet.offsetHeight, viewport());
+      const peek = Math.min(height, viewport() / 3);
+      return { height, peek, maxTy: height - peek };
+    };
+
+    const setTy = (value: number) => {
+      ty = value;
+      sheet.style.transform = `translateY(${ty}px)`;
+    };
+
+    const snap = () => {
+      const { maxTy } = metrics();
+      if (maxTy <= 0) expanded = true; // everything fits already
+      // Scrolling is only possible while fully expanded (see App.scss).
+      sheet.classList.toggle("control-panel--expanded", expanded);
+      setTy(expanded ? 0 : maxTy);
+    };
+    snapRef.current = snap;
+
+    const onPointerDown = (event: PointerEvent) => {
+      dragging = true;
+      velocity = 0;
+      startClientY = lastClientY = event.clientY;
+      lastTime = event.timeStamp;
+      startTy = ty;
+      sheet.classList.add("control-panel--dragging");
+      handle.setPointerCapture(event.pointerId);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging) return;
+      const elapsed = event.timeStamp - lastTime;
+      if (elapsed > 0) {
+        velocity = (event.clientY - lastClientY) / elapsed;
+      }
+      lastClientY = event.clientY;
+      lastTime = event.timeStamp;
+      const { maxTy } = metrics();
+      // 1:1 tracking: the sheet moves exactly with the finger.
+      setTy(
+        Math.min(Math.max(startTy + (event.clientY - startClientY), 0), maxTy),
+      );
+    };
+
+    const endDrag = (event: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      sheet.classList.remove("control-panel--dragging");
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+
+      const { maxTy } = metrics();
+      const travel = lastClientY - startClientY;
+      // Velocity wins; distance breaks the tie, and a tap toggles.
+      if (velocity < -0.4) expanded = true;
+      else if (velocity > 0.4) expanded = false;
+      else if (travel < 0) expanded = Math.abs(travel) > maxTy / 2;
+      else if (travel > 0) expanded = travel <= maxTy / 2;
+      else expanded = ty < maxTy / 2;
+      if (maxTy <= 0) expanded = true;
+      snap();
+    };
+
+    const onResize = () => {
+      if (!dragging) snap();
+    };
+
+    const onMedia = () => {
+      if (media.matches) {
+        snap();
+      } else {
+        // Back to the static desktop card.
+        sheet.style.transform = "";
+        sheet.classList.remove("control-panel--dragging");
+        sheet.classList.remove("control-panel--expanded");
+      }
+    };
+
+    handle.addEventListener("pointerdown", onPointerDown);
+    handle.addEventListener("pointermove", onPointerMove);
+    handle.addEventListener("pointerup", endDrag);
+    handle.addEventListener("pointercancel", endDrag);
+    window.addEventListener("resize", onResize);
+    media.addEventListener("change", onMedia);
+
+    snap();
+
+    return () => {
+      snapRef.current = null;
+      handle.removeEventListener("pointerdown", onPointerDown);
+      handle.removeEventListener("pointermove", onPointerMove);
+      handle.removeEventListener("pointerup", endDrag);
+      handle.removeEventListener("pointercancel", endDrag);
+      window.removeEventListener("resize", onResize);
+      media.removeEventListener("change", onMedia);
+    };
+  }, []);
+
+  // Content changes (model loaded, animations listed) must not leave the
+  // sheet stuck at a stale height.
+  useEffect(() => {
+    snapRef.current?.();
+  });
+
   const handleOpenClick = () => {
     if (isTauriRuntime()) {
       onOpenDialog();
@@ -102,29 +240,12 @@ export default function ControlPanel({
   };
 
   return (
-    <div
-      className="p-4"
-      style={{
-        position: "fixed",
-        top: "1rem",
-        left: "1rem",
-        zIndex: 10,
-        width: "280px",
-        maxHeight: "calc(100vh - 2rem)",
-        overflowY: "auto",
-        overflowX: "hidden",
-        backgroundColor: isDark
-          ? "rgba(35, 38, 41, 0.82)"
-          : "rgba(239, 240, 241, 0.82)",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
-        borderRadius: "8px",
-        border: isDark
-          ? "1px solid rgba(252, 252, 252, 0.14)"
-          : "1px solid rgba(35, 38, 41, 0.2)",
-        boxShadow: "0 4px 18px rgba(0, 0, 0, 0.25)",
-      }}
-    >
+    <div ref={sheetRef} className="control-panel p-4">
+      {/* Drag handle of the mobile bottom sheet (hidden on desktop) */}
+      <div ref={handleRef} className="sheet-handle" aria-hidden="true">
+        <div className="sheet-grip" />
+      </div>
+
       {/* Model name, then the action buttons on a row of their own */}
       <Heading
         size={5}

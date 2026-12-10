@@ -115,11 +115,72 @@ This builds two images on first run and starts two services:
 | `frontend`  | Vite dev server on `http://localhost:1420` (hot reload) |
 | `viewer3d`  | `cargo tauri dev` — the desktop window (WebKitGTK, X11) |
 
+### Android
+
+The `viewer3d` image ships the whole Android toolchain: JDK 21, Android SDK
+(command-line tools, platform-tools, platform `android-37.2`, build-tools
+`37.0.0`), NDK `29.0.13846066` — the versions tauri-cli expects — and the four
+Rust targets (`aarch64`, `armv7`, `i686`, `x86_64-linux-android`).
+`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `NDK_HOME`, `JAVA_HOME` and `PATH` are
+already set in the image.
+
+Generate the Gradle project once (it is already committed under
+`src-tauri/gen/android` and customized — see below), then build a debug APK:
+
+```sh
+docker compose run --rm viewer3d cargo tauri android init
+make android
+```
+
+For `cargo tauri android dev` the container shares the host network, so it
+reuses the host's adb server — start it on the host (`adb start-server`) and
+make sure the device is authorised there. The APK output lands in
+`viewer3d/src-tauri/gen/android/app/build/outputs/apk/`.
+
+### Android file associations
+
+The committed `gen/android` project registers the app as an "Open with"
+target for `.glb`, `.gltf` and `.fbx` (`AndroidManifest.xml` intent filters:
+content-URI path patterns, the model MIME types, and octet-stream downloads
+that end with a supported extension).
+
+When such a file is opened, `MainActivity` copies it into the app cache
+(the asset protocol cannot read `content://` URIs) and hands the path to the
+frontend through the `ModelFileBridge` JS interface; a running instance is
+notified with a window event. `tauri android init` keeps existing files, so
+the customization survives regeneration — commit changes afterwards.
+
+### Android release
+
+`make android-release` builds the release for every ABI
+(`aarch64`, `armv7`, `i686`, `x86_64`) into one universal APK plus an AAB:
+
+- `gen/android/app/build/outputs/apk/universal/release/*.apk`
+- `gen/android/app/build/outputs/bundle/universalRelease/*.aab`
+
+Signing is configured in `gen/android/app/build.gradle.kts` but no key ever
+enters the repository: values are read from the git-ignored
+`gen/android/keystore.properties` or from environment variables —
+`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`. The release keystore lives at
+`gen/android/release.keystore` (also git-ignored; generate one with
+`keytool -genkeypair`). When no password is provided the packages are built
+unsigned and cannot be installed directly.
+
+Android launcher icons are generated from `src-tauri/icons/icon.svg`:
+
+```sh
+docker compose run --rm viewer3d cargo tauri icon src-tauri/icons/icon.svg
+```
+
+This refreshes the desktop icons, the Android mipmaps (including the
+adaptive icon in `mipmap-anydpi-v26`) and the iOS assets.
+
 
 
 ## Download
 
-Prebuilt Linux bundles (AppImage, deb, rpm) are available on the
+Prebuilt Linux bundles (AppImage, deb, rpm, pacman) are available on the
 [releases page](https://github.com/DegnerAlex/3DViewer/releases).
 
 ## Libraries

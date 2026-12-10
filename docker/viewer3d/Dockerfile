@@ -48,3 +48,45 @@ RUN curl -sL https://deb.nodesource.com/setup_22.x | bash - && \
         npm install --global pnpm@10 && \
         rm -rf /var/lib/apt/lists/*
 
+# ── Android (tauri android) ──────────────────────────────────────────────────
+# Version pinned to what tauri-cli expects for mobile: compileSdk 37 and NDK
+# 29.0.13846066 (see tauri-cli src/mobile/android/mod.rs). The SDK lives in
+# $ANDROID_HOME so `cargo tauri android` finds it without extra flags.
+ARG ANDROID_SDK=/opt/android-sdk
+ARG ANDROID_PLATFORM=android-37.2
+ARG ANDROID_BUILD_TOOLS=37.0.0
+ARG ANDROID_NDK=29.0.13846066
+ARG ANDROID_CMDLINE_TOOLS=commandlinetools-linux-17093898_latest.zip
+
+ENV ANDROID_HOME=${ANDROID_SDK} \
+    ANDROID_SDK_ROOT=${ANDROID_SDK} \
+    JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+    NDK_HOME=${ANDROID_SDK}/ndk/${ANDROID_NDK} \
+    PATH=${PATH}:${ANDROID_SDK}/cmdline-tools/latest/bin:${ANDROID_SDK}/platform-tools
+
+RUN apt-get update && \
+        apt-get install -y --no-install-recommends openjdk-21-jdk-headless unzip && \
+        rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p "${ANDROID_SDK}/cmdline-tools" && \
+        curl -fsSL "https://dl.google.com/android/repository/${ANDROID_CMDLINE_TOOLS}" \
+            -o /tmp/cmdline-tools.zip && \
+        unzip -q /tmp/cmdline-tools.zip -d "${ANDROID_SDK}/cmdline-tools" && \
+        mv "${ANDROID_SDK}/cmdline-tools/cmdline-tools" "${ANDROID_SDK}/cmdline-tools/latest" && \
+        rm /tmp/cmdline-tools.zip
+
+# Accept the SDK licences once so Gradle may also fetch anything else it needs.
+RUN yes | sdkmanager --sdk_root="${ANDROID_SDK}" --licenses > /dev/null && \
+        sdkmanager --sdk_root="${ANDROID_SDK}" --install \
+            "platform-tools" \
+            "platforms;${ANDROID_PLATFORM}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK}"
+
+# Rust cross-compilation targets used by `tauri android`.
+RUN rustup target add \
+        aarch64-linux-android \
+        armv7-linux-androideabi \
+        i686-linux-android \
+        x86_64-linux-android
+

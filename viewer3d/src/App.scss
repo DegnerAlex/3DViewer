@@ -47,6 +47,8 @@ $themes: (
     button: #fcfcfc,
     button-hover: #e9ebec,
     border: #b9bfc5,
+    panel: #eff0f1,
+    panel-mobile: #fcfcfc,
     text: #232629,
     text-dim: #7f8c8d,
     highlight: #3daee9,
@@ -57,6 +59,8 @@ $themes: (
     button: #31363b,
     button-hover: #3d434a,
     border: #4c5359,
+    panel: #232629,
+    panel-mobile: #fcfcfc,
     text: #fcfcfc,
     text-dim: #a6aaad,
     highlight: #3daee9,
@@ -295,6 +299,111 @@ $themes: (
       &.is-danger.is-light {
         background-color: #da4453;
         color: #fcfcfc;
+      }
+    }
+
+    /* ── Control panel ───────────────────────────────────────────────── */
+
+    /* Drag handle of the mobile bottom sheet (hidden on desktop). */
+    .sheet-handle {
+      display: none;
+    }
+
+    .control-panel {
+      position: fixed;
+      top: 1rem;
+      left: 1rem;
+      z-index: 10;
+      width: 280px;
+      max-height: calc(100vh - 2rem);
+      max-height: calc(100dvh - 2rem);
+      overflow-y: auto;
+      overflow-x: hidden;
+      background-color: var(--breeze-panel);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 8px;
+      border: 1px solid var(--breeze-border);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+
+      /* On mobile the panel is a draggable bottom sheet: it shows at most
+       * a third of the screen, follows the finger 1:1 while being dragged
+       * (via .control-panel--dragging) and snaps between the peeked and
+       * the fully expanded state. Content that does not fit scrolls. */
+      @media (max-width: 768px) {
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        max-height: 100dvh;
+        /* Scrolling is reserved for the fully expanded state (set by the
+         * JS sheet logic via .control-panel--expanded); while peeked the
+         * off-screen part is simply hidden. No scrollbar is shown. */
+        overflow-y: hidden;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+
+        &.control-panel--expanded {
+          overflow-y: auto;
+        }
+
+        will-change: transform;
+        /* Collapsed default (matches the JS state): everything below the
+         * first third of the screen starts off-screen. */
+        transform: translateY(calc(100% - min(100%, 33dvh)));
+        transition: transform 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
+        overscroll-behavior: contain;
+        border-radius: 12px 12px 0 0;
+        border: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        /* white at the bottom, smoothly fading into the theme color on top */
+        background-image: linear-gradient(
+          to top,
+          var(--breeze-panel-mobile),
+          var(--breeze-panel)
+        );
+        /* keep clear of the Android gesture bar in edge-to-edge mode */
+        padding-bottom: env(safe-area-inset-bottom, 0);
+
+        /* Buttons keep their natural width and hug the left edge instead
+         * of stretching across the full-width sheet. */
+        .button {
+          flex-grow: 0;
+        }
+
+        .sheet-handle {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          height: 30px;
+          flex-shrink: 0;
+          touch-action: none;
+          user-select: none;
+          cursor: grab;
+
+          &:active {
+            cursor: grabbing;
+          }
+
+          .sheet-grip {
+            width: 36px;
+            height: 4px;
+            border-radius: 2px;
+            background-color: var(--breeze-border);
+          }
+        }
+      }
+
+      /* Set by the JS drag handler: the transform follows the finger
+       * without the snapping transition getting in the way. */
+      &.control-panel--dragging {
+        transition: none;
       }
     }
 

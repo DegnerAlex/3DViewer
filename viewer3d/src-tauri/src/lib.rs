@@ -13,21 +13,31 @@
 // limitations under the License.
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+#[cfg(desktop)]
 use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // Must be registered first: forwards argv of later launches to the
-        // running instance, so `viewer3d model.fbx` opens in the open window.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-                let _ = window.emit("cli-args", argv);
-            }
-        }))
-        .plugin(tauri_plugin_cli::init())
+    let mut builder = tauri::Builder::default();
+
+    // Desktop-only plugins: the single-instance implementation does not exist
+    // for mobile targets, and command-line arguments have no meaning there.
+    #[cfg(desktop)]
+    {
+        builder = builder
+            // Must be registered first: forwards argv of later launches to the
+            // running instance, so `viewer3d model.fbx` opens in the open window.
+            .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                    let _ = window.emit("cli-args", argv);
+                }
+            }))
+            .plugin(tauri_plugin_cli::init());
+    }
+
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .run(tauri::generate_context!())
