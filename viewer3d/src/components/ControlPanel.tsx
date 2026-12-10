@@ -102,29 +102,7 @@ export default function ControlPanel({
   };
 
   return (
-    <div
-      className="p-4"
-      style={{
-        position: "fixed",
-        top: "1rem",
-        left: "1rem",
-        zIndex: 10,
-        width: "280px",
-        maxHeight: "calc(100vh - 2rem)",
-        overflowY: "auto",
-        overflowX: "hidden",
-        backgroundColor: isDark
-          ? "rgba(35, 38, 41, 0.82)"
-          : "rgba(239, 240, 241, 0.82)",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
-        borderRadius: "8px",
-        border: isDark
-          ? "1px solid rgba(252, 252, 252, 0.14)"
-          : "1px solid rgba(35, 38, 41, 0.2)",
-        boxShadow: "0 4px 18px rgba(0, 0, 0, 0.25)",
-      }}
-    >
+    <div className="control-panel p-4">
       {/* Model name, then the action buttons on a row of their own */}
       <Heading
         size={5}
