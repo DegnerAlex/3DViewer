@@ -1,8 +1,9 @@
 # 3D Viewer
 
-A lightweight desktop 3D model viewer built with Tauri, Preact and three.js.
-Open `.glb`, `.gltf` or `.fbx` models by drag & drop, from the file dialog or
-straight from the command line, inspect their animations and export them.
+A lightweight 3D model viewer for desktop (Linux) and Android, built with
+Tauri, Preact and three.js. Open `.glb`, `.gltf` or `.fbx` models by
+drag & drop, from the file dialog, straight from the command line or
+through Android "Open with", inspect their animations and export them.
 
 <img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/0bf34669-9f13-448a-8850-c9288d36ab6d" />
 
@@ -17,11 +18,14 @@ straight from the command line, inspect their animations and export them.
   native drag & drop API is used (reliable on WebKitGTK/Linux and provides
   absolute file paths); in the browser a regular HTML5 drop is handled.
 - **Open button** — native file dialog with a format filter.
-- **Command line** — `viewer3d /path/to/model.fbx`. If the app is already
-  running, the file is forwarded to the running window instead of starting
-  a second instance (single-instance mode). A positional argument is the
-  model path; the optional `--screenshot` flag saves a JPG next to the
-  model (see Screenshots).
+- **Android "Open with"** — the app registers as a handler for `.glb`,
+  `.gltf` and `.fbx`; picked files are imported and opened automatically
+  (see Android file associations below).
+- **Command line** (desktop) — `viewer3d /path/to/model.fbx`. If the app is
+  already running, the file is forwarded to the running window instead of
+  starting a second instance (single-instance mode). A positional argument
+  is the model path; the optional `--screenshot` flag saves a JPG next to
+  the model (see Screenshots).
 - **FBX normalization** — FBX files are converted to binary GLB in memory
   (via `FBXLoader` + `GLTFExporter`) before rendering, so animations and
   materials travel through one pipeline. Textures referenced by broken
@@ -32,8 +36,8 @@ straight from the command line, inspect their animations and export them.
 
 ### Animations
 
-- All animation clips of the model are listed in the sidebar; click to play
-  one, the first clip autoplays after loading.
+- All animation clips of the model are listed in the control panel; click
+  to play one, the first clip autoplays after loading.
 - **Inline renaming** — click the pencil icon next to a clip, edit the name
   live (`Enter` applies, `Esc` reverts). Renamed clips keep their new names
   in GLB/glTF exports.
@@ -53,8 +57,9 @@ straight from the command line, inspect their animations and export them.
   the grid and framed by the camera on load; orbiting/zooming via mouse.
 - **Session restore** — the last model (opened from disk), its camera pose
   (position + orbit target, i.e. the exact viewing angle) and all scene
-  settings are restored on the next launch. Files that were deleted since
-  are skipped gracefully.
+  settings are restored on the next launch (desktop; Android does not
+  restore models, because the imported copies live in the app cache).
+  Files that were deleted since are skipped gracefully.
 
 ### Export & screenshots
 
@@ -75,6 +80,12 @@ straight from the command line, inspect their animations and export them.
 
 - Styled after **Breeze**, the KDE Plasma theme (buttons, dropdowns,
   checkboxes, notifications, scrollbars), with light/dark variants.
+- **Desktop** — the controls float as a compact card in the top-left corner.
+- **Mobile (Android)** — the control panel docks to the bottom edge as a
+  draggable sheet: by default at most a third of the screen is visible,
+  swiping up expands it to the full height (with scrolling for longer
+  content), swiping down returns it to the peeked state; the sheet follows
+  the finger 1:1 and snaps by gesture speed.
 - Splash screen with the app logo and a spinner while the UI loads.
 - Error notifications (e.g. a broken FBX file) are shown in the window;
   the app keeps running.
@@ -114,6 +125,20 @@ This builds two images on first run and starts two services:
 | ----------- | ------------------------------------------------------- |
 | `frontend`  | Vite dev server on `http://localhost:1420` (hot reload) |
 | `viewer3d`  | `cargo tauri dev` — the desktop window (WebKitGTK, X11) |
+
+All heavier steps go through the `Makefile` (also inside Docker):
+
+| Target           | What it does                                                   |
+| ---------------- | --------------------------------------------------------------- |
+| `make dev`       | dev environment with GPU passthrough (when `/dev/dri` exists)    |
+| `make frontend`  | build the web bundle (`viewer3d/dist`)                           |
+| `make check`     | type-check the frontend and the Rust code                        |
+| `make bundle`    | every Linux bundle: AppImage, deb, rpm, pacman                   |
+| `make android`   | debug APK                                                        |
+| `make android-release` | signed release APK + AAB for all ABIs                      |
+| `make release`   | build everything and create a GitHub release with all artifacts  |
+| `make upload`    | attach all artifacts to an existing GitHub release               |
+| `make clean` / `make distclean` | remove build artifacts / also the images          |
 
 ### Android
 
