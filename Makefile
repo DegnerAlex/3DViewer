@@ -40,7 +40,7 @@ COLLECT    = files=(); for f in $(BUNDLE_DIR)/appimage/*.AppImage $(BUNDLE_DIR)/
              $(ANDROID_DIR)/apk/universal/release/*.apk \
              $(ANDROID_DIR)/bundle/universalRelease/*.aab; do \
              if [ -e "$$f" ]; then files+=("$$f"); fi; done; \
-             [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR) or $(ANDROID_DIR)"; exit 1; }
+             [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR) or $(ANDROID_DIR)"; exit 1; };
 
 .DEFAULT_GOAL := help
 .PHONY: help dev frontend check clean distclean bundle appimage android android-release release upload
