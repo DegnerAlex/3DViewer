@@ -84,13 +84,29 @@ straight from the command line, inspect their animations and export them.
 Everything runs in Docker — no local Rust or Node installation is required.
 
 **Prerequisites:** Docker + Docker Compose; for the desktop window an X11 or
-Wayland session and a GPU are used directly from the host.
+Wayland session is used directly from the host.
 
 Start the dev environment (frontend dev server + Tauri window with hot reload):
 
 ```sh
 docker compose up
 ```
+
+The container renders with software WebGL unless the host GPU is passed
+through explicitly. `make dev` adds that override automatically when
+`/dev/dri/renderD128` exists; with plain `docker compose up` enable it by hand:
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.gpu.yaml up
+```
+
+The override adds `/dev/dri`, i.e. hardware rendering through Mesa (AMD/Intel)
+or `nvidia-drm` (NVIDIA). It requires the device to exist and does not need
+the NVIDIA container runtime.
+
+For X11 the session's `$XAUTHORITY` cookie is mounted at `/tmp/.Xauthority`
+(falling back to `~/.Xauthority`); without it the server rejects the container
+with `Authorization required, but no authorization protocol specified`.
 
 This builds two images on first run and starts two services:
 

@@ -30,6 +30,7 @@ import {
   modelKindFromName,
   modelStem,
   pathBasename,
+  pathDirname,
   type CustomModel,
 } from "./lib/models";
 import { assetUrl, isTauriRuntime } from "./lib/tauri";
@@ -277,7 +278,7 @@ export default class App extends Component<AppProps, AppState> {
       if (!dataUrl) return;
 
       // Strip the file name, keep the directory separator.
-      const dir = model.path.replace(/[^\\/]+$/, "");
+      const dir = pathDirname(model.path);
       const outPath = `${dir}${modelStem(model.name)}.jpg`;
 
       const blob = dataUrlToBlob(dataUrl);
@@ -450,9 +451,13 @@ export default class App extends Component<AppProps, AppState> {
 
       // Derive the file name from the loaded model, keeping the source stem.
       const fileName = `${customModel ? modelStem(customModel.name) : "model"}.${exportFormat}`;
+      // A model opened from disk starts the save dialog in its own folder.
+      const startDir = customModel?.path
+        ? pathDirname(customModel.path)
+        : undefined;
 
       if (isTauriRuntime()) {
-        await this.saveViaTauri(blob, fileName, exportFormat);
+        await this.saveViaTauri(blob, fileName, exportFormat, startDir);
       } else {
         downloadBlob(blob, fileName);
       }
@@ -464,9 +469,15 @@ export default class App extends Component<AppProps, AppState> {
   };
 
   /** Native save dialog + file write (works on WebKitGTK, unlike <a download>). */
-  private async saveViaTauri(blob: Blob, fileName: string, format: string) {
+  private async saveViaTauri(
+    blob: Blob,
+    fileName: string,
+    format: string,
+    startDir?: string,
+  ) {
     const path = await save({
-      defaultPath: fileName,
+      // A directory in defaultPath makes the dialog open there.
+      defaultPath: startDir ? `${startDir}${fileName}` : fileName,
       filters: [{ name: format.toUpperCase(), extensions: [format] }],
     });
     if (!path) return;

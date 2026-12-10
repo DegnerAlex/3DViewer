@@ -8,6 +8,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+# pnpm keeps its store next to node_modules when the project lives on a bind
+# mount (cross-device hardlinks are impossible), so ignore it too.
+.pnpm-store
 dist
 dist-ssr
 *.local

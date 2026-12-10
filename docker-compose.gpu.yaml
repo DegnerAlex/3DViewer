@@ -1,0 +1,27 @@
+# Copyright 2026 Alex Degner (alex@ergofox.me)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Optional GPU passthrough for the desktop container.
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.gpu.yaml up
+#
+# Passing /dev/dri lets WebKitGTK render on the host GPU through Mesa
+# (AMD/Intel) or nvidia-drm (NVIDIA). The base compose file deliberately
+# has no `driver: nvidia` reservation, because that needs the NVIDIA
+# container runtime and otherwise breaks `docker compose up`. The `/dev/dri`
+# path must exist on the host; use it only when the device is available.
+services:
+  viewer3d:
+    devices:
+      - /dev/dri:/dev/dri
