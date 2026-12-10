@@ -30,12 +30,17 @@ VERSION ?= $(shell grep -m1 '"version"' viewer3d/src-tauri/tauri.conf.json | cut
 BUNDLES := appimage,deb,rpm,pacman
 
 # Existing bundle files, collected into a bash array because names may
-# contain spaces (product name "Viewer 3D").
-BUNDLE_DIR := viewer3d/src-tauri/target/release/bundle
+# contain spaces (product name "Viewer 3D"). Linux bundles and the Android
+# APK/AAB are both attached to the release.
+BUNDLE_DIR  := viewer3d/src-tauri/target/release/bundle
+ANDROID_DIR := viewer3d/src-tauri/gen/android/app/build/outputs
 COLLECT    = files=(); for f in $(BUNDLE_DIR)/appimage/*.AppImage $(BUNDLE_DIR)/deb/*.deb \
              $(BUNDLE_DIR)/rpm/*.rpm $(BUNDLE_DIR)/pacman/*.tar.gz $(BUNDLE_DIR)/pacman/PKGBUILD \
-             $(BUNDLE_DIR)/pacman/.SRCINFO; do if [ -e "$$f" ]; then files+=("$$f"); fi; done; \
-             [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR)"; exit 1; }
+             $(BUNDLE_DIR)/pacman/.SRCINFO \
+             $(ANDROID_DIR)/apk/universal/release/*.apk \
+             $(ANDROID_DIR)/bundle/universalRelease/*.aab; do \
+             if [ -e "$$f" ]; then files+=("$$f"); fi; done; \
+             [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR) or $(ANDROID_DIR)"; exit 1; }
 
 .DEFAULT_GOAL := help
 .PHONY: help dev frontend check clean distclean bundle appimage android android-release release upload
@@ -77,8 +82,8 @@ android-release: ## Build the Android release for every ABI (universal APK + AAB
 	$(FRONTEND) "pnpm install --frozen-lockfile"
 	$(VIEWER) cargo tauri android build --target aarch64 armv7 i686 x86_64 --apk --aab
 
-release: bundle ## Create a GitHub release with all Linux bundles
+release: bundle android-release ## Create a GitHub release: Linux bundles + APK + AAB
 	bash -eu -o pipefail -c '$(COLLECT) gh release create v$(VERSION) "$${files[@]}" --title "Viewer 3D v$(VERSION)" --generate-notes'
 
-upload: ## Upload all Linux bundles to an existing GitHub release
+upload: ## Upload all bundles (Linux + Android) to an existing GitHub release
 	bash -eu -o pipefail -c '$(COLLECT) gh release upload v$(VERSION) "$${files[@]}" --clobber'
