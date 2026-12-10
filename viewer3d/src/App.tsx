@@ -33,7 +33,7 @@ import {
   pathDirname,
   type CustomModel,
 } from "./lib/models";
-import { assetUrl, isTauriRuntime } from "./lib/tauri";
+import { assetUrl, androidFileBridge, ANDROID_OPEN_MODEL_EVENT, isAndroidApp, isTauriRuntime } from "./lib/tauri";
 import { loadSession, saveSession, type SceneView } from "./lib/session";
 import type { ExportFormat } from "./lib/exportModel";
 
@@ -88,6 +88,9 @@ export default class App extends Component<AppProps, AppState> {
   /** Unlisten function for CLI args forwarded by the single-instance plugin. */
   private unlistenCli: (() => void) | null = null;
 
+  /** Removes the Android "Open with" event and visibility listeners. */
+  private unlistenAndroidOpen: (() => void) | null = null;
+
   /** Latest reported camera pose, included in session saves. */
   private currentView: SceneView | null = null;
   /** When set, save a JPG screenshot next to the next loaded model (CLI). */
@@ -111,11 +114,16 @@ export default class App extends Component<AppProps, AppState> {
     }
 
     if (isTauriRuntime()) {
-      // WebKitGTK (Linux) does not populate dataTransfer.files on HTML5 drop
-      // events, so inside Tauri the native drag & drop API is used instead.
-      void this.setupTauriDragDrop();
-      // Command line: open a model passed as `viewer3d model.fbx`.
-      void this.setupTauriCli();
+      if (isAndroidApp()) {
+        // "Open with" intents from the Android file manager.
+        this.setupAndroidOpen();
+      } else {
+        // WebKitGTK (Linux) does not populate dataTransfer.files on HTML5 drop
+        // events, so inside Tauri the native drag & drop API is used instead.
+        void this.setupTauriDragDrop();
+        // Command line: open a model passed as `viewer3d model.fbx`.
+        void this.setupTauriCli();
+      }
     } else {
       window.addEventListener("dragenter", this.handleDragEnter);
       // dragover must be prevented, otherwise the browser cancels the drop.
@@ -139,6 +147,8 @@ export default class App extends Component<AppProps, AppState> {
       this.unlistenDragDrop = null;
       this.unlistenCli?.();
       this.unlistenCli = null;
+      this.unlistenAndroidOpen?.();
+      this.unlistenAndroidOpen = null;
     } else {
       window.removeEventListener("dragenter", this.handleDragEnter);
       window.removeEventListener("dragover", this.handleDragOver);
@@ -199,7 +209,9 @@ export default class App extends Component<AppProps, AppState> {
     if (!saved) return;
 
     const modelPath = saved.modelPath;
-    if (isTauriRuntime() && modelPath && SUPPORTED_PATTERN.test(modelPath)) {
+    // Android opens models through "Open with" intents; the copies live in
+    // the app cache and may be cleared by the system, so they are not restored.
+    if (isTauriRuntime() && !isAndroidApp() && modelPath && SUPPORTED_PATTERN.test(modelPath)) {
       // The file might have been deleted since the last run.
       void exists(modelPath)
         .then((fileExists) => {
@@ -372,6 +384,40 @@ export default class App extends Component<AppProps, AppState> {
     this.unlistenCli = await listen<string[]>("cli-args", (event) => {
       this.handleCliArgs(event.payload);
     });
+  }
+
+  /**
+   * Android "Open with" support.
+   *
+   * `MainActivity` copies the picked model into the app cache and exposes its
+   * path through the `ModelFileBridge` JS interface. Intents that arrive while
+   * the app is already running are pushed as a window event, so both cold and
+   * warm starts end up in `openPending`.
+   */
+  private setupAndroidOpen() {
+    const bridge = androidFileBridge();
+    if (!bridge) return;
+
+    const openPending = () => {
+      const path = bridge.takePendingPath();
+      if (!path || !SUPPORTED_PATTERN.test(path)) return;
+      this.loadCustomModel(pathBasename(path), assetUrl(path), path);
+    };
+
+    const handleEvent = () => openPending();
+    const handleVisibility = () => {
+      // Intents can arrive while the webview is paused; re-check on resume.
+      if (document.visibilityState === "visible") openPending();
+    };
+
+    window.addEventListener(ANDROID_OPEN_MODEL_EVENT, handleEvent);
+    document.addEventListener("visibilitychange", handleVisibility);
+    this.unlistenAndroidOpen = () => {
+      window.removeEventListener(ANDROID_OPEN_MODEL_EVENT, handleEvent);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+
+    openPending();
   }
 
   /** Shared handling of forwarded argv (single-instance launches). */

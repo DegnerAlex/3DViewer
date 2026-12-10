@@ -20,6 +20,30 @@ export function isTauriRuntime(): boolean {
 }
 
 /**
+ * Android "Open with" bridge, injected by `MainActivity` (see
+ * `src-tauri/gen/android`). The activity copies the picked model into the app
+ * cache, because the asset protocol cannot read `content://` URIs.
+ */
+export interface ModelFileBridge {
+  /** Absolute path of the last opened model, or null. Consumes the path. */
+  takePendingPath(): string | null;
+}
+
+/** Window event dispatched by `MainActivity` when a new intent arrives. */
+export const ANDROID_OPEN_MODEL_EVENT = "viewer3d://open-model";
+
+/** Android-only file bridge; undefined on desktop and in the browser. */
+export function androidFileBridge(): ModelFileBridge | undefined {
+  return (window as unknown as { ModelFileBridge?: ModelFileBridge })
+    .ModelFileBridge;
+}
+
+/** True when running inside the Android app (the bridge is injected there). */
+export function isAndroidApp(): boolean {
+  return typeof androidFileBridge()?.takePendingPath === "function";
+}
+
+/**
  * Asset-protocol URL for a disk path.
  *
  * The query param makes each call a unique URL, so re-opening the same file
