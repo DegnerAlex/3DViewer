@@ -38,11 +38,11 @@ COLLECT    = files=(); for f in $(BUNDLE_DIR)/appimage/*.AppImage $(BUNDLE_DIR)/
              [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR)"; exit 1; }
 
 .DEFAULT_GOAL := help
-.PHONY: help dev frontend check clean distclean bundle appimage release upload
+.PHONY: help dev frontend check clean distclean bundle appimage android android-release release upload
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
 
 dev: ## Run the app in dev mode (watch frontend + Rust)
 	$(COMPOSE) -f docker-compose.yaml $(GPU) up
@@ -68,6 +68,14 @@ bundle: ## Build every Linux bundle: AppImage, deb, rpm, pacman
 	$(VIEWER) cargo tauri build --bundles $(BUNDLES)
 
 appimage: bundle
+
+android: ## Build the Android debug APK (run `tauri android init` once first)
+	$(FRONTEND) "pnpm install --frozen-lockfile"
+	$(VIEWER) cargo tauri android build --debug --apk
+
+android-release: ## Build the Android release for every ABI (universal APK + AAB)
+	$(FRONTEND) "pnpm install --frozen-lockfile"
+	$(VIEWER) cargo tauri android build --target aarch64 armv7 i686 x86_64 --apk --aab
 
 release: bundle ## Create a GitHub release with all Linux bundles
 	bash -eu -o pipefail -c '$(COLLECT) gh release create v$(VERSION) "$${files[@]}" --title "Viewer 3D v$(VERSION)" --generate-notes'
