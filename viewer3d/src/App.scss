@@ -337,6 +337,20 @@ $themes: (
         bottom: 0;
         width: 100%;
         max-height: 100dvh;
+        /* Scrolling is reserved for the fully expanded state (set by the
+         * JS sheet logic via .control-panel--expanded); while peeked the
+         * off-screen part is simply hidden. No scrollbar is shown. */
+        overflow-y: hidden;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+
+        &.control-panel--expanded {
+          overflow-y: auto;
+        }
+
         will-change: transform;
         /* Collapsed default (matches the JS state): everything below the
          * first third of the screen starts off-screen. */

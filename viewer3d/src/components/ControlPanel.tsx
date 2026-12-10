@@ -130,6 +130,8 @@ export default function ControlPanel({
     const snap = () => {
       const { maxTy } = metrics();
       if (maxTy <= 0) expanded = true; // everything fits already
+      // Scrolling is only possible while fully expanded (see App.scss).
+      sheet.classList.toggle("control-panel--expanded", expanded);
       setTy(expanded ? 0 : maxTy);
     };
     snapRef.current = snap;
@@ -190,6 +192,7 @@ export default function ControlPanel({
         // Back to the static desktop card.
         sheet.style.transform = "";
         sheet.classList.remove("control-panel--dragging");
+        sheet.classList.remove("control-panel--expanded");
       }
     };
 
