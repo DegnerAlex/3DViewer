@@ -158,11 +158,23 @@ the customization survives regeneration — commit changes afterwards.
 - `gen/android/app/build/outputs/apk/universal/release/*.apk`
 - `gen/android/app/build/outputs/bundle/universalRelease/*.aab`
 
-Signing is not configured by `tauri android init`; add a release
-`signingConfig` to `gen/android/app/build.gradle.kts` (typically reading a
-git-ignored `keystore.properties`) or pass the `android.injected.signing.*`
-Gradle properties. Without a key the packages are unsigned and cannot be
-installed.
+Signing is configured in `gen/android/app/build.gradle.kts` but no key ever
+enters the repository: values are read from the git-ignored
+`gen/android/keystore.properties` or from environment variables —
+`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`. The release keystore lives at
+`gen/android/release.keystore` (also git-ignored; generate one with
+`keytool -genkeypair`). When no password is provided the packages are built
+unsigned and cannot be installed directly.
+
+Android launcher icons are generated from `src-tauri/icons/icon.svg`:
+
+```sh
+docker compose run --rm viewer3d cargo tauri icon src-tauri/icons/icon.svg
+```
+
+This refreshes the desktop icons, the Android mipmaps (including the
+adaptive icon in `mipmap-anydpi-v26`) and the iOS assets.
 
 
 

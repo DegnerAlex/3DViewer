@@ -14,6 +14,20 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Release signing without key material in the repository: values come from
+// the git-ignored `keystore.properties` (Gradle project root) or from
+// ANDROID_KEYSTORE_* environment variables. Without them the release APK
+// stays unsigned, as before.
+val keystoreProperties = Properties().apply {
+    val propFile = rootProject.file("keystore.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(name: String): String? =
+    keystoreProperties.getProperty(name) ?: System.getenv(name)
+
 android {
     compileSdk = 37
     namespace = "me.ergofox.viewer3d"
@@ -24,6 +38,17 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file(
+                signingValue("ANDROID_KEYSTORE_FILE") ?: "release.keystore"
+            )
+            storePassword = signingValue("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = signingValue("ANDROID_KEY_ALIAS") ?: "viewer3d"
+            keyPassword = signingValue("ANDROID_KEY_PASSWORD")
+                ?: signingValue("ANDROID_KEYSTORE_PASSWORD")
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +64,9 @@ android {
             }
         }
         getByName("release") {
+            if (signingValue("ANDROID_KEYSTORE_PASSWORD") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }
