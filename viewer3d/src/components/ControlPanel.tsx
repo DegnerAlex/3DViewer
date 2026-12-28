@@ -48,7 +48,8 @@ interface ControlPanelProps {
   onReset: () => void;
   onBackground: (background: "dark" | "light") => void;
   onWireframeToggle: () => void;
-  onGridToggle: () => void;  onAnimationSelect: (index: number) => void;
+  onGridToggle: () => void;
+  onAnimationSelect: (index: number) => void;
   onAnimationToggle: (index: number) => void;
   onToggleAllAnimations: () => void;
   onRename: (index: number, name: string) => void;

@@ -18,6 +18,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { convertFbxToGlb } from "../lib/convertFbxToGlb";
 import { exportModelBlob, type ExportFormat } from "../lib/exportModel";
 import type { SceneView } from "../lib/session";
+import { modelKindFromName } from "../lib/models";
+import { eachMaterial } from "../lib/materials";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Heading, Notification } from "react-bulma-components";
 
@@ -105,9 +107,6 @@ export default class ModelViewer extends Component<
 
   /** Bumped on every load so stale responses can be ignored. */
   private loadToken = 0;
-
-  /** Timestamp of the last throttled view notification. */
-  private lastViewNotify = 0;
 
   // ── Lifecycle ───────────────────────────────────────────────────────────
 
@@ -245,9 +244,6 @@ export default class ModelViewer extends Component<
     const controls = this.controls;
     if (!camera || !controls) return;
 
-    // Reset the throttle BEFORE updating: the synchronous change event must
-    // not be dropped, otherwise the fit pose would be reported instead.
-    this.lastViewNotify = 0;
     camera.position.set(...view.position);
     controls.target.set(...view.target);
     controls.update();
@@ -350,21 +346,10 @@ export default class ModelViewer extends Component<
 
   /** Toggle wireframe rendering on every material of the current model. */
   private applyWireframe() {
-    const model = this.currentModel;
-    if (!model) return;
-
     const wireframe = this.props.wireframe ?? false;
-    model.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      const materials = mesh.material
-        ? Array.isArray(mesh.material)
-          ? mesh.material
-          : [mesh.material]
-        : [];
-      for (const material of materials) {
-        if ("wireframe" in material) {
-          (material as THREE.MeshStandardMaterial).wireframe = wireframe;
-        }
+    eachMaterial(this.currentModel, (material) => {
+      if ("wireframe" in material) {
+        (material as THREE.MeshStandardMaterial).wireframe = wireframe;
       }
     });
   }
@@ -451,23 +436,20 @@ export default class ModelViewer extends Component<
       this.setState({ loading: false });
     };
 
-    const isFbx = this.resolveKind() === "fbx";
+    // Blob: URLs (dropped files) have no extension → explicit modelKind.
+    const isFbx =
+      (this.props.modelKind ?? modelKindFromName(this.props.modelUrl)) === "fbx";
     if (isFbx) {
       // FBX is normalized to GLB on the fly: load → GLTFExporter → blob URL,
-      // then continue through the regular GLTF path below.
+      // then continue through the regular GLTF path below. The blob URL is
+      // owned by the cache (see convertFbxToGlb) and must not be revoked.
       convertFbxToGlb(url, onProgress)
         .then((glbUrl) => {
           new GLTFLoader().load(
             glbUrl,
-            (gltf) => {
-              URL.revokeObjectURL(glbUrl);
-              onLoaded(gltf.scene, gltf.animations ?? []);
-            },
+            (gltf) => onLoaded(gltf.scene, gltf.animations ?? []),
             onProgress,
-            (err) => {
-              URL.revokeObjectURL(glbUrl);
-              onError(err);
-            },
+            onError,
           );
         })
         .catch(onError);
@@ -479,11 +461,6 @@ export default class ModelViewer extends Component<
         onError,
       );
     }
-  }
-
-  private resolveKind(): "gltf" | "fbx" {
-    if (this.props.modelKind) return this.props.modelKind;
-    return this.props.modelUrl.toLowerCase().endsWith(".fbx") ? "fbx" : "gltf";
   }
 
   /** Scale the model to a predictable size, put its feet on the grid and aim the camera at it. */
@@ -518,11 +495,9 @@ export default class ModelViewer extends Component<
     controls.target.set(0, (size.y * scale) / 2, 0);
     controls.update();
 
-    // Remember the framing so resetView() can restore it, and reset the
-    // throttle so the change event below is reported, not swallowed.
+    // Remember the framing so resetView() can restore it.
     this.fitCameraPos = camera.position.clone();
     this.fitTarget.copy(controls.target);
-    this.lastViewNotify = 0;
   }
 
   // ── Animations ──────────────────────────────────────────────────────────
@@ -561,42 +536,39 @@ export default class ModelViewer extends Component<
 
   private disposeObject(object: THREE.Object3D) {
     object.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      mesh.geometry?.dispose();
-
-      const materials = mesh.material
-        ? Array.isArray(mesh.material)
-          ? mesh.material
-          : [mesh.material]
-        : [];
-      for (const material of materials) {
-        for (const value of Object.values(material)) {
-          if (value && (value as THREE.Texture).isTexture) {
-            (value as THREE.Texture).dispose();
-          }
+      (child as THREE.Mesh).geometry?.dispose();
+    });
+    eachMaterial(object, (material) => {
+      for (const value of Object.values(material)) {
+        if (value && (value as THREE.Texture).isTexture) {
+          (value as THREE.Texture).dispose();
         }
-        material.dispose();
       }
+      material.dispose();
     });
   }
 
   // ── Resize ──────────────────────────────────────────────────────────────
 
-  /** Throttled report of camera pose while orbiting. */
+  /** Report the camera pose on every change; the app debounces persistence. */
   private handleControlsChange = () => {
-    const now = Date.now();
-    if (now - this.lastViewNotify < 500) return;
-    this.lastViewNotify = now;
+    const view = this.getCurrentView();
+    if (view) {
+      this.props.onViewChange?.(view);
+    }
+  };
 
+  /** Current camera pose, or null before the scene is initialized. */
+  getCurrentView(): SceneView | null {
     const camera = this.camera;
     const controls = this.controls;
-    if (!camera || !controls) return;
+    if (!camera || !controls) return null;
 
-    this.props.onViewChange?.({
+    return {
       position: [camera.position.x, camera.position.y, camera.position.z],
       target: [controls.target.x, controls.target.y, controls.target.z],
-    });
-  };
+    };
+  }
 
   private handleResize = () => {
     const container = this.container;

@@ -12,26 +12,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Group, Material, Object3D, Texture } from "three";
+import type { Group, Object3D, Texture } from "three";
 import { FileLoader } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { eachMaterial } from "./materials";
 
-/** Texture slots that may carry images on three.js materials. */
-const TEXTURE_SLOTS = [
-  "map",
-  "normalMap",
-  "roughnessMap",
-  "metalnessMap",
-  "aoMap",
-  "emissiveMap",
-  "alphaMap",
-  "specularMap",
-  "bumpMap",
-  "displacementMap",
-  "lightMap",
-  "envMap",
-] as const;
+/**
+ * Converted GLB blob URLs by source path (query stripped), newest last.
+ * Re-opening the same file (session restore, reset + re-drop) skips the
+ * FBX parse + GLTF export round-trip.
+ */
+const glbCache = new Map<string, string>();
+const GLB_CACHE_SIZE = 4;
+
+/** Store a blob URL under `key`, evicting (and revoking) the oldest entries. */
+function cacheGlb(key: string, url: string): string {
+  glbCache.delete(key);
+  glbCache.set(key, url);
+  while (glbCache.size > GLB_CACHE_SIZE) {
+    const oldest = glbCache.keys().next().value;
+    if (oldest === undefined) break;
+    URL.revokeObjectURL(glbCache.get(oldest)!);
+    glbCache.delete(oldest);
+  }
+  return url;
+}
 
 /**
  * Remove texture slots whose image never loaded.
@@ -44,31 +50,17 @@ const TEXTURE_SLOTS = [
  * color instead.
  */
 function stripEmptyTextures(object: Object3D) {
-  object.traverse((child) => {
-    const mesh = child as {
-      material?: Material | Material[];
-      isMesh?: boolean;
-    };
-    const materials = mesh.material
-      ? Array.isArray(mesh.material)
-        ? mesh.material
-        : [mesh.material]
-      : [];
-
-    for (const material of materials) {
-      let touched = false;
-      for (const slot of TEXTURE_SLOTS) {
-        const texture = (material as unknown as Record<string, Texture | null>)[
-          slot
-        ];
-        if (texture && !texture.image) {
-          (material as unknown as Record<string, Texture | null>)[slot] = null;
-          touched = true;
-        }
+  eachMaterial(object, (material) => {
+    let touched = false;
+    for (const [slot, value] of Object.entries(material)) {
+      const texture = value as Texture | null;
+      if (texture?.isTexture && !texture.image) {
+        (material as unknown as Record<string, Texture | null>)[slot] = null;
+        touched = true;
       }
-      if (touched) {
-        material.needsUpdate = true;
-      }
+    }
+    if (touched) {
+      material.needsUpdate = true;
     }
   });
 }
@@ -84,13 +76,22 @@ function stripEmptyTextures(object: Object3D) {
  * Animations are carried over: FBXLoader's AnimationClips are passed to
  * GLTFExporter, so the resulting GLB keeps every clip.
  *
- * The caller owns the returned blob: URL and must revokeObjectURL it when
- * done (the viewer does this as soon as the GLB has loaded).
+ * Results are cached by source path (up to 4 entries): the cache owns the
+ * returned blob: URL, so callers must not revokeObjectURL it.
  */
 export async function convertFbxToGlb(
   url: string,
   onProgress?: (xhr: ProgressEvent) => void,
 ): Promise<string> {
+  // The asset-protocol URLs carry a `?drop=` cache buster (see tauri.ts).
+  // Dependent resources (FBX textures) are resolved by string concatenation,
+  // so the path must be computed from the URL without the query; the clean
+  // path is also the cache key.
+  const cleanUrl = url.split("?")[0];
+
+  const cached = glbCache.get(cleanUrl);
+  if (cached) return cached;
+
   // Network errors reject properly through FileLoader.
   const buffer = await new FileLoader()
     .setResponseType("arraybuffer")
@@ -99,7 +100,7 @@ export async function convertFbxToGlb(
   // Parse errors must be caught here: FBXLoader.loadAsync cannot report them.
   let fbx: Group;
   try {
-    const texturePath = url.substring(0, url.lastIndexOf("/") + 1);
+    const texturePath = cleanUrl.substring(0, cleanUrl.lastIndexOf("/") + 1);
     fbx = new FBXLoader().parse(buffer as ArrayBuffer, texturePath);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -114,7 +115,11 @@ export async function convertFbxToGlb(
     animations: fbx.animations ?? [],
   });
 
-  return URL.createObjectURL(
-    new Blob([glb as unknown as BlobPart], { type: "model/gltf-binary" }),
+  // The cache owns the blob URL: the viewer must not revoke it.
+  return cacheGlb(
+    cleanUrl,
+    URL.createObjectURL(new Blob([glb as unknown as BlobPart], {
+      type: "model/gltf-binary",
+    })),
   );
 }

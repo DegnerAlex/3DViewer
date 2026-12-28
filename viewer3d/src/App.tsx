@@ -101,6 +101,9 @@ export default class App extends Component<AppProps, AppState> {
   /** Flush the session when the window is closed or hidden. */
   private handleAppHide = (e: Event) => {
     if (e.type === "pagehide" || document.visibilityState === "hidden") {
+      // Pull the pose straight from the viewer: it is always current,
+      // unlike the last value reported through onViewChange.
+      this.currentView = this.viewerRef.current?.getCurrentView() ?? this.currentView;
       this.persistSession();
     }
   };
@@ -184,10 +187,7 @@ export default class App extends Component<AppProps, AppState> {
    * of being wiped (e.g. during startup, before the model has loaded). */
   private persistSession() {
     const { customModel, background, wireframe, grid } = this.state;
-    const view =
-      this.currentView ??
-      loadSession()?.view ??
-      undefined;
+    const view = this.currentView ?? loadSession()?.view;
     saveSession({
       background,
       wireframe,
@@ -293,12 +293,14 @@ export default class App extends Component<AppProps, AppState> {
       const dir = pathDirname(model.path);
       const outPath = `${dir}${modelStem(model.name)}.jpg`;
 
-      const blob = dataUrlToBlob(dataUrl);
+      const blob = await dataUrlToBlob(dataUrl);
       await writeFile(outPath, new Uint8Array(await blob.arrayBuffer()));
     } catch (err) {
       console.error("Failed to save auto screenshot:", err);
     }
-  }  /** Camera moved: remember the pose and persist it (debounced). */
+  }
+
+  /** Camera moved: remember the pose and persist it (debounced). */
   private handleViewChange = (view: SceneView) => {
     this.currentView = view;
     if (this.viewSaveTimer !== null) {
@@ -462,7 +464,7 @@ export default class App extends Component<AppProps, AppState> {
       const dataUrl = viewer.screenshot();
       if (!dataUrl) return;
 
-      const blob = dataUrlToBlob(dataUrl);
+      const blob = await dataUrlToBlob(dataUrl);
       const name = this.state.customModel
         ? `${modelStem(this.state.customModel.name)}-screenshot.png`
         : "screenshot.png";
@@ -676,13 +678,6 @@ function downloadBlob(blob: Blob, fileName: string) {
 }
 
 /** Convert a canvas toDataURL() result into a Blob. */
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [meta, base64] = dataUrl.split(",");
-  const mime = meta.match(/data:(.*?)(;|$)/)?.[1] ?? "image/png";
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return new Blob([bytes], { type: mime });
+function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  return fetch(dataUrl).then((response) => response.blob());
 }

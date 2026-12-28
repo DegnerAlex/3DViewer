@@ -12,9 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {defineConfig, UserConfig} from "vite";
+import { existsSync } from "node:fs";
+import { defineConfig } from "vite";
 
-const host = 'localhost';
+// Inotify events are unreliable through the Docker bind mount (edits were
+// sometimes missed, serving stale modules) — poll the filesystem instead,
+// but only when vite itself runs inside the container.
+const inContainer = existsSync("/.dockerenv");
 
 // react* imports (including the ones inside react-bulma-components and
 // react-icons) are resolved to the Preact compat layer.
@@ -26,21 +30,17 @@ const aliases = {
     react: "preact/compat",
 };
 
-// https://vite.dev/config/
+// Vite options tailored for Tauri development and only applied in `tauri dev`
+// or `tauri build`:
+//
+// 1. prevent Vite from obscuring rust errors
+// 2. tauri expects a fixed port, fail if that port is not available
 export default defineConfig({
-    base: './',
-
+    base: "./",
     resolve: {
         alias: aliases,
     },
-
-    // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-    //
-    // 1. prevent Vite from obscuring rust errors
     clearScreen: false,
-    build: {
-        outDir: 'dist',
-    },
     css: {
         preprocessorOptions: {
             scss: {
@@ -49,27 +49,13 @@ export default defineConfig({
             },
         },
     },
-
-    // 2. tauri expects a fixed port, fail if that port is not available
     server: {
         port: 1420,
         strictPort: true,
-        host: host || false,
-        hmr: host
-            ? {
-                protocol: "ws",
-                host,
-                port: 1420,
-            }
-            : undefined,
         watch: {
-            // 3. tell Vite to ignore watching `src-tauri`
             ignored: ["**/src-tauri/**"],
-            // 4. inotify events are unreliable through the Docker bind mount
-            //    (edits were sometimes missed, serving stale modules) — poll
-            //    the filesystem instead.
-            usePolling: true,
+            usePolling: inContainer,
             interval: 300,
         },
     },
-} as UserConfig);
+});
