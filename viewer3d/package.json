@@ -4,8 +4,8 @@
   "version": "0.1.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "node scripts/sync-version.mjs && vite",
+    "build": "node scripts/sync-version.mjs && tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },
