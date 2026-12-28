@@ -90,6 +90,25 @@ through Android "Open with", inspect their animations and export them.
 - Error notifications (e.g. a broken FBX file) are shown in the window;
   the app keeps running.
 
+### Similar projects
+
+- [F3D](https://f3d.app/) — a fast, minimal open-source 3D viewer for the
+  command line and desktop (Windows/macOS/Linux), supporting many formats
+  via VTK.
+- [MeshLab](https://www.meshlab.net/) — open-source system for processing
+  and editing 3D meshes, also usable as a viewer.
+- [Blender](https://www.blender.org/) — the full open-source 3D creation
+  suite; heavier, but covers viewing, animation and exporting.
+- [Online 3D Viewer](https://3dviewer.net/) — free browser-based viewer for
+  glTF/GLB, OBJ, STL, PLY, 3DS and more ([source](https://github.com/kovacsv/Online3DViewer)).
+- [glTF Viewer](https://gltf-viewer.donmccurdy.com/) — a simple web viewer
+  for glTF/GLB built on three.js ([source](https://github.com/donmccurdy/three-gltf-viewer)).
+- [<model-viewer>](https://modelviewer.dev/) — Google's web component for
+  rendering 3D models on the web with AR support.
+- [Microsoft 3D Viewer](https://apps.microsoft.com/detail/9nblggh42ths) —
+  the classic Windows 3D viewer for GLB/glTF, FBX, OBJ and STL (no longer
+  updated, but still a well-known reference).
+
 ## Development
 
 Everything runs in Docker — no local Rust or Node installation is required.
