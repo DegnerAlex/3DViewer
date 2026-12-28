@@ -13,12 +13,11 @@
 # limitations under the License.
 
 # 3D Viewer — build commands. Everything runs in Docker (docker-compose.yaml):
-# `frontend` provides node/pnpm, `viewer3d` provides cargo, the Tauri CLI and
-# the GTK/WebKit libraries.
+# the single `viewer3d` container provides node/pnpm (frontend deps) as well
+# as cargo, the Tauri CLI and the GTK/WebKit libraries.
 
-COMPOSE  := docker compose
-FRONTEND := $(COMPOSE) run --rm --no-deps frontend sh -c
-VIEWER   := $(COMPOSE) run --rm --no-deps --entrypoint "" viewer3d
+COMPOSE := docker compose
+VIEWER  := $(COMPOSE) run --rm --no-deps --entrypoint "" viewer3d sh -c
 
 # Mount the host GPU when a render node exists (see docker-compose.gpu.yaml).
 GPU := $(shell [ -e /dev/dri/renderD128 ] && echo "-f docker-compose.gpu.yaml")
@@ -26,7 +25,7 @@ GPU := $(shell [ -e /dev/dri/renderD128 ] && echo "-f docker-compose.gpu.yaml")
 # App version from the Tauri config; override with VERSION=x.y.z.
 VERSION ?= $(shell grep -m1 '"version"' viewer3d/src-tauri/tauri.conf.json | cut -d'"' -f4)
 
-# Every bundle format supported on Linux.
+# Every bundle format supported on Linux — always built together.
 BUNDLES := appimage,deb,rpm,pacman
 
 # Existing bundle files, collected into a bash array because names may
@@ -43,7 +42,7 @@ COLLECT    = files=(); for f in $(BUNDLE_DIR)/appimage/*.AppImage $(BUNDLE_DIR)/
              [ -n "$${files[0]:-}" ] || { echo "No bundles in $(BUNDLE_DIR) or $(ANDROID_DIR)"; exit 1; };
 
 .DEFAULT_GOAL := help
-.PHONY: help dev frontend check clean distclean bundle appimage android android-release release upload
+.PHONY: help dev web check clean distclean bundle android android-release release upload
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -52,16 +51,15 @@ help: ## Show this help
 dev: ## Run the app in dev mode (watch frontend + Rust)
 	$(COMPOSE) -f docker-compose.yaml $(GPU) up
 
-frontend: ## Build the web bundle (viewer3d/dist)
-	$(FRONTEND) "pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vite build"
+web: ## Build the web bundle (viewer3d/dist)
+	$(VIEWER) "cd /srv && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vite build"
 
 check: ## Type-check the frontend and the Rust code
-	$(FRONTEND) "pnpm install --frozen-lockfile && pnpm exec tsc --noEmit"
-	$(VIEWER) sh -c "cd /srv/src-tauri && cargo check -j 2"
+	$(VIEWER) "cd /srv && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit"
+	$(VIEWER) "cd /srv/src-tauri && cargo check -j 2"
 
 clean: ## Remove build artifacts and stop containers
-	$(VIEWER) rm -rf /srv/dist /srv/src-tauri/target/debug /srv/src-tauri/target/release
-	$(COMPOSE) run --rm --no-deps frontend rm -rf /srv/node_modules
+	$(VIEWER) "rm -rf /srv/dist /srv/node_modules /srv/src-tauri/target/debug /srv/src-tauri/target/release"
 	$(COMPOSE) down --remove-orphans
 
 distclean: ## clean + remove the built images
@@ -69,18 +67,16 @@ distclean: ## clean + remove the built images
 	$(COMPOSE) config --images | xargs -r docker rmi
 
 bundle: ## Build every Linux bundle: AppImage, deb, rpm, pacman
-	$(FRONTEND) "pnpm install --frozen-lockfile"
-	$(VIEWER) cargo tauri build --bundles $(BUNDLES)
-
-appimage: bundle
+	$(VIEWER) "cd /srv && pnpm install --frozen-lockfile"
+	$(VIEWER) "cd /srv/src-tauri && cargo tauri build --bundles $(BUNDLES)"
 
 android: ## Build the Android debug APK (run `tauri android init` once first)
-	$(FRONTEND) "pnpm install --frozen-lockfile"
-	$(VIEWER) cargo tauri android build --debug --apk
+	$(VIEWER) "cd /srv && pnpm install --frozen-lockfile"
+	$(VIEWER) "cargo tauri android build --debug --apk"
 
 android-release: ## Build the Android release for every ABI (universal APK + AAB)
-	$(FRONTEND) "pnpm install --frozen-lockfile"
-	$(VIEWER) cargo tauri android build --target aarch64 armv7 i686 x86_64 --apk --aab
+	$(VIEWER) "cd /srv && pnpm install --frozen-lockfile"
+	$(VIEWER) "cargo tauri android build --target aarch64 armv7 i686 x86_64 --apk --aab"
 
 release: bundle android-release ## Create a GitHub release: Linux bundles + APK + AAB
 	bash -eu -o pipefail -c '$(COLLECT) gh release create v$(VERSION) "$${files[@]}" --title "Viewer 3D v$(VERSION)" --generate-notes'
