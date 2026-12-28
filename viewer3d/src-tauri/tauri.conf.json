@@ -5,6 +5,7 @@
   "identifier": "me.ergofox.viewer3d",
   "build": {
     "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
     "frontendDist": "../dist"
   },

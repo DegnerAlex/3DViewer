@@ -12,30 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# Single dev container: `cargo tauri dev` runs the vite dev server itself via
+# `beforeDevCommand` (see viewer3d/src-tauri/tauri.conf.json), so no separate
+# frontend service is needed. Dependencies are not part of the image (the
+# image ships nodejs + pnpm for android builds), hence the install first:
+# it is a fast no-op when node_modules is up to date.
 services:
-  frontend:
-    working_dir: /srv/
-    restart: "no"
-    build:
-      context: ./
-      dockerfile: docker/frontend/Dockerfile
-      args:
-        UID: ${UID:-1000}
-        GID: ${GID:-1000}
-        USER: ${USER:-developer}
-    volumes:
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
-      - ./viewer3d/:/srv:cached
-    ports:
-      - "1420:1420"
-    # `/srv` is the host checkout, so dependencies are not part of the image:
-    # install them (fast no-op when up to date) before the dev server starts.
-    command: sh -c "pnpm install --frozen-lockfile && npm run dev"
-    network_mode: host
-
   viewer3d:
-    restart: "no"
     build:
       context: ./
       dockerfile: docker/viewer3d/Dockerfile
@@ -57,9 +40,8 @@ services:
     # docker-compose.gpu.yaml override to pass /dev/dri through for hardware
     # rendering; without it WebKitGTK uses software rendering.
     volumes:
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
-      - ${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}:${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}:ro
+      # Wayland socket, mounted at the identical in-container path.
+      - ${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - ${XAUTHORITY:-$HOME/.Xauthority}:/tmp/.Xauthority:ro
       - ./viewer3d:/srv:cached
@@ -69,14 +51,11 @@ services:
       - cargo-registry:/root/.cargo/registry
     devices:
       - /dev/fuse:/dev/fuse
-
     working_dir: /srv
-    command: cargo tauri dev
+    command: sh -c "pnpm install --frozen-lockfile && cargo tauri dev"
     network_mode: host
     stdin_open: true
     tty: true
-    depends_on:
-      - frontend
 
 # Persisted cargo registry shared by exergame containers
 volumes:
