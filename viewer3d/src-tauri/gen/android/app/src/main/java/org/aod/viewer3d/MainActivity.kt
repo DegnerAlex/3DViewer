@@ -1,4 +1,4 @@
-package me.ergofox.viewer3d
+package org.aod.viewer3d
 
 import android.content.Intent
 import android.net.Uri

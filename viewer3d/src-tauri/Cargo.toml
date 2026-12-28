@@ -1,9 +1,9 @@
 [package]
 name = "viewer3d"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-edition = "2024"
+version = "0.1.1"
+description = "A lightweight 3D model viewer"
+authors = ["Alexander Degner"]
+edition = "2026"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

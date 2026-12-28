@@ -30,10 +30,10 @@ fun signingValue(name: String): String? =
 
 android {
     compileSdk = 37
-    namespace = "me.ergofox.viewer3d"
+    namespace = "org.aod.viewer3d"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "me.ergofox.viewer3d"
+        applicationId = "org.aod.viewer3d"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Viewer 3D",
-  "version": "0.0.2",
-  "identifier": "me.ergofox.viewer3d",
+  "version": "0.1.1",
+  "identifier": "org.aod.viewer3d",
   "build": {
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm dev",
