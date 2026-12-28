@@ -112,112 +112,75 @@ through Android "Open with", inspect their animations and export them.
 ## Development
 
 Everything runs in Docker — no local Rust or Node installation is required.
+Prerequisites: Docker + Docker Compose; the desktop window uses the host's
+X11 or Wayland session (the `$XAUTHORITY` cookie is mounted automatically).
 
-**Prerequisites:** Docker + Docker Compose; for the desktop window an X11 or
-Wayland session is used directly from the host.
-
-Start the dev environment (frontend dev server + Tauri window with hot reload):
+Start the dev environment — one container runs `cargo tauri dev`, which also
+starts the Vite dev server on `http://localhost:1420` (hot reload):
 
 ```sh
 docker compose up
 ```
 
 The container renders with software WebGL unless the host GPU is passed
-through explicitly. `make dev` adds that override automatically when
-`/dev/dri/renderD128` exists; with plain `docker compose up` enable it by hand:
+through. `make dev` adds the GPU override automatically when
+`/dev/dri/renderD128` exists; otherwise enable it by hand:
 
 ```sh
 docker compose -f docker-compose.yaml -f docker-compose.gpu.yaml up
 ```
 
-The override adds `/dev/dri`, i.e. hardware rendering through Mesa (AMD/Intel)
-or `nvidia-drm` (NVIDIA). It requires the device to exist and does not need
-the NVIDIA container runtime.
-
-For X11 the session's `$XAUTHORITY` cookie is mounted at `/tmp/.Xauthority`
-(falling back to `~/.Xauthority`); without it the server rejects the container
-with `Authorization required, but no authorization protocol specified`.
-
-This builds two images on first run and starts two services:
-
-| Service     | What it does                                            |
-| ----------- | ------------------------------------------------------- |
-| `frontend`  | Vite dev server on `http://localhost:1420` (hot reload) |
-| `viewer3d`  | `cargo tauri dev` — the desktop window (WebKitGTK, X11) |
-
 All heavier steps go through the `Makefile` (also inside Docker):
 
-| Target           | What it does                                                   |
-| ---------------- | --------------------------------------------------------------- |
-| `make dev`       | dev environment with GPU passthrough (when `/dev/dri` exists)    |
-| `make frontend`  | build the web bundle (`viewer3d/dist`)                           |
-| `make check`     | type-check the frontend and the Rust code                        |
-| `make bundle`    | every Linux bundle: AppImage, deb, rpm, pacman                   |
-| `make android`   | debug APK                                                        |
-| `make android-release` | signed release APK + AAB for all ABIs                      |
-| `make release`   | build everything and create a GitHub release with all artifacts  |
-| `make upload`    | attach all artifacts to an existing GitHub release               |
-| `make clean` / `make distclean` | remove build artifacts / also the images          |
+| Target | What it does                                        |
+| ------ | --------------------------------------------------- |
+| `make dev`       | dev environment with GPU passthrough (when `/dev/dri` exists) |
+| `make web`       | build the web bundle (`viewer3d/dist`)                        |
+| `make check`     | type-check the frontend and the Rust code                     |
+| `make bundle`    | every Linux bundle: AppImage, deb, rpm, pacman                |
+| `make android` / `make android-release` | debug APK / signed release APK + AAB   |
+| `make release` / `make upload` | build everything / attach artifacts to a GitHub release |
+| `make clean` / `make distclean` | remove build artifacts / also the images       |
 
 ### Android
 
-The `viewer3d` image ships the whole Android toolchain: JDK 21, Android SDK
-(command-line tools, platform-tools, platform `android-37.2`, build-tools
-`37.0.0`), NDK `29.0.13846066` — the versions tauri-cli expects — and the four
-Rust targets (`aarch64`, `armv7`, `i686`, `x86_64-linux-android`).
-`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `NDK_HOME`, `JAVA_HOME` and `PATH` are
-already set in the image.
-
-Generate the Gradle project once (it is already committed under
-`src-tauri/gen/android` and customized — see below), then build a debug APK:
+The image ships the whole Android toolchain — JDK 21, Android SDK (platform
+`android-37.2`, build-tools `37.0.0`), NDK `29.0.13846066` and the four Rust
+targets (`aarch64`, `armv7`, `i686`, `x86_64-linux-android`); `ANDROID_HOME`,
+`NDK_HOME`, `JAVA_HOME` are already set. The Gradle project is committed under
+`src-tauri/gen/android` (customized — see below), so build a debug APK with:
 
 ```sh
 docker compose run --rm viewer3d cargo tauri android init
 make android
 ```
 
-For `cargo tauri android dev` the container shares the host network, so it
-reuses the host's adb server — start it on the host (`adb start-server`) and
-make sure the device is authorised there. The APK output lands in
-`viewer3d/src-tauri/gen/android/app/build/outputs/apk/`.
+For `cargo tauri android dev` the container shares the host network and
+reuses the host's adb server — start it (`adb start-server`) and authorize
+the device there.
 
 ### Android file associations
 
 The committed `gen/android` project registers the app as an "Open with"
-target for `.glb`, `.gltf` and `.fbx` (`AndroidManifest.xml` intent filters:
-content-URI path patterns, the model MIME types, and octet-stream downloads
-that end with a supported extension).
-
-When such a file is opened, `MainActivity` copies it into the app cache
-(the asset protocol cannot read `content://` URIs) and hands the path to the
-frontend through the `ModelFileBridge` JS interface; a running instance is
-notified with a window event. `tauri android init` keeps existing files, so
-the customization survives regeneration — commit changes afterwards.
+target for `.glb`, `.gltf` and `.fbx`. When such a file is opened,
+`MainActivity` copies it into the app cache and hands the path to the
+frontend through the `ModelFileBridge` JS interface. `tauri android init`
+keeps existing files — commit changes to `gen/android` afterwards.
 
 ### Android release
 
-`make android-release` builds the release for every ABI
-(`aarch64`, `armv7`, `i686`, `x86_64`) into one universal APK plus an AAB:
+`make android-release` builds for every ABI (`aarch64`, `armv7`, `i686`,
+`x86_64`) into one universal APK plus an AAB. Signing is configured in
+`gen/android/app/build.gradle.kts` but reads values from the git-ignored
+`gen/android/keystore.properties` or from environment variables
+(`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`). Generate a keystore with `keytool -genkeypair` into
+`gen/android/release.keystore` (git-ignored); without passwords the packages
+are built unsigned and cannot be installed directly.
 
-- `gen/android/app/build/outputs/apk/universal/release/*.apk`
-- `gen/android/app/build/outputs/bundle/universalRelease/*.aab`
-
-Signing is configured in `gen/android/app/build.gradle.kts` but no key ever
-enters the repository: values are read from the git-ignored
-`gen/android/keystore.properties` or from environment variables —
-`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`. The release keystore lives at
-`gen/android/release.keystore` (also git-ignored; generate one with
-`keytool -genkeypair`). When no password is provided the packages are built
-unsigned and cannot be installed directly.
-
-Android launcher icons are generated from `src-tauri/icons/icon.svg`:
-
-```sh
-docker compose run --rm viewer3d cargo tauri icon src-tauri/icons/icon.svg
-```
-
-This refreshes the desktop icons, the Android mipmaps (including the
+Launcher icons are regenerated with
+`docker compose run --rm viewer3d cargo tauri icon src-tauri/icons/icon.svg`
+— this refreshes the desktop icons, the Android mipmaps (including the
 adaptive icon in `mipmap-anydpi-v26`) and the iOS assets.
 
 
@@ -231,8 +194,8 @@ APK and AAB.
 
 ## Libraries
 
-- [Tauri](https://tauri.app/) — desktop shell (Rust + system webview);
-  plugins: `dialog`, `fs`, `cli`, `single-instance`
+### Frontend (TypeScript)
+
 - [three.js](https://threejs.org/) — WebGL rendering, loaders (GLTF/FBX) and
   exporters (GLTF/OBJ/STL/PLY/USDZ)
 - [Preact](https://preactjs.com/) — UI framework
@@ -242,3 +205,11 @@ APK and AAB.
 - [react-icons](https://react-icons.github.io/react-icons/) — icon set
 - [Vite](https://vite.dev/) — bundler/dev server; [TypeScript](https://www.typescriptlang.org/)
 - [Sass](https://sass-lang.com/) — styles preprocessor
+
+### Backend (Rust)
+
+- [Tauri](https://tauri.app/) — desktop shell (Rust + system webview);
+  plugins: `dialog`, `fs`, `cli`, `single-instance`
+- [serde](https://serde.rs/) +
+  [serde_json](https://github.com/serde-rs/json) — serialization for the
+  Tauri commands and config state
