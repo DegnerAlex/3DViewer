@@ -3,7 +3,7 @@ name = "viewer3d"
 version = "0.1.1"
 description = "A lightweight 3D model viewer"
 authors = ["Alexander Degner"]
-edition = "2026"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
